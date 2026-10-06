@@ -25,6 +25,7 @@ const VACIO = {
   estatus: 'activo',
   color: '',
   peso: '',
+  numeroPartos: '',
   padreId: '',
   madreId: '',
   padreExterno: '',
@@ -151,6 +152,8 @@ function FormularioAnimal() {
       e.arete = 'Ya existe un animal con ese arete.';
     if (form.fechaNacimiento && form.fechaNacimiento > hoy()) e.fechaNacimiento = 'La fecha no puede ser futura.';
     if (form.peso && aNumero(form.peso) === null) e.peso = 'Peso inválido.';
+    if (form.numeroPartos && (aNumero(form.numeroPartos) === null || !Number.isInteger(Number(form.numeroPartos))))
+      e.numeroPartos = 'Ingresa un número de partos válido (entero >= 0).';
     if (form.precioCompra && aNumero(form.precioCompra) === null) e.precioCompra = 'Precio inválido.';
     if (form.padreId && form.padreId === form.madreId) e.padreId = 'Padre y madre no pueden ser el mismo.';
     setErrores(e);
@@ -164,6 +167,7 @@ function FormularioAnimal() {
     setMensaje('');
 
     const comprado = form.proveniencia === 'comprado';
+    const esHembra = form.sexo === 'hembra';
     const datos = {
       arete: form.arete.trim(),
       apodo: form.apodo.trim(),
@@ -179,6 +183,7 @@ function FormularioAnimal() {
       estatus: form.estatus,
       color: form.color.trim(),
       peso: unidadPeso === 'lbs' ? lbsToKg(form.peso) : aNumero(form.peso),
+      numeroPartos: esHembra ? aNumero(form.numeroPartos) : null,
       padreId: form.padreId || null,
       madreId: form.madreId || null,
       padreExterno: form.padreId ? '' : form.padreExterno.trim(),
@@ -270,6 +275,33 @@ function FormularioAnimal() {
                 ))}
               </div>
             </Campo>
+            {form.sexo === 'hembra' && (
+              <Campo label="Número de partos" error={errores.numeroPartos}>
+                <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min="0"
+                    step="1"
+                    placeholder="Ej. 0, 1, 2, 3..."
+                    value={form.numeroPartos}
+                    onChange={set('numeroPartos')}
+                    style={{ flex: 1 }}
+                  />
+                  {form.numeroPartos === '' && (
+                    <button
+                      type="button"
+                      className="btn btn-sec btn-sm"
+                      onClick={() => setForm((f) => ({ ...f, numeroPartos: '0' }))}
+                      title="Primeriza / Sin partos"
+                      style={{ whiteSpace: 'nowrap' }}
+                    >
+                      Primeriza (0)
+                    </button>
+                  )}
+                </div>
+              </Campo>
+            )}
             <Campo label="Raza">
               <input value={form.raza} onChange={set('raza')} list="lista-razas" maxLength={80} />
               <datalist id="lista-razas">

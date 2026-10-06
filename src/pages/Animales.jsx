@@ -156,6 +156,11 @@ export default function Animales() {
                   <div className="animal-badges">
                     <BadgeProposito valor={a.proposito} />
                     {a.estatus !== 'activo' && <BadgeEstatus valor={a.estatus} />}
+                    {a.sexo === 'hembra' && a.numeroPartos != null && (
+                      <span className="badge" style={{ background: '#fdf2f8', color: '#be185d' }}>
+                        🍼 {a.numeroPartos} {Number(a.numeroPartos) === 1 ? 'parto' : 'partos'}
+                      </span>
+                    )}
                     {a.proveniencia === 'comprado' && <span className="badge badge-neutro">Comprado</span>}
                   </div>
                 </div>

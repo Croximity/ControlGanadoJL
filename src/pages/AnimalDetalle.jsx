@@ -144,6 +144,11 @@ export default function AnimalDetalle() {
             <div className="animal-badges">
               <BadgeProposito valor={animal.proposito} />
               <BadgeEstatus valor={animal.estatus} />
+              {animal.sexo === 'hembra' && animal.numeroPartos != null && (
+                <span className="badge" style={{ background: '#fdf2f8', color: '#be185d', borderColor: '#fbcfe8' }}>
+                  🍼 {animal.numeroPartos} {Number(animal.numeroPartos) === 1 ? 'parto' : 'partos'}
+                </span>
+              )}
               {listaFotos.length > 1 && (
                 <span className="badge badge-neutro">📷 {listaFotos.length} fotos</span>
               )}
@@ -229,6 +234,18 @@ export default function AnimalDetalle() {
         <h2>Datos generales</h2>
         <dl className="datos">
           <Dato k="Sexo" v={SEXOS[animal.sexo]?.label} />
+          {animal.sexo === 'hembra' && (
+            <Dato
+              k="Partos"
+              v={
+                animal.numeroPartos != null
+                  ? `${animal.numeroPartos} ${Number(animal.numeroPartos) === 1 ? 'parto' : 'partos'}${crias.length > 0 && crias.length !== Number(animal.numeroPartos) ? ` (${crias.length} crías registradas)` : ''}`
+                  : crias.length > 0
+                    ? `${crias.length} (según crías registradas)`
+                    : 'Sin registrar'
+              }
+            />
+          )}
           <Dato k="Raza" v={animal.raza} />
           <Dato k="Nacimiento" v={formatoFecha(animal.fechaNacimiento)} />
           <Dato k="Edad" v={edad(animal.fechaNacimiento)} />
