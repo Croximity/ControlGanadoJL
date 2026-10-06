@@ -1,0 +1,11 @@
+node_modules
+dist
+.firebase
+*.log
+.env
+.env.*
+!.env.example
+
+# NUNCA subir llaves de servicio
+*firebase-adminsdk*.json
+service-account*.json

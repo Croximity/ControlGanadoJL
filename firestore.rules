@@ -1,0 +1,187 @@
+rules_version = '2';
+
+// ===============================================================
+// Modelo de Datos Multi-Inquilino (Multi-Tenant por Usuario/Rancho)
+// ===============================================================
+// Todos los accesos requieren usuario autenticado con claim admin: true
+// (cuentas creadas y autorizadas por el dueño con el Admin SDK).
+// Cada usuario tiene aislamiento completo: solo puede leer, crear y modificar
+// sus propios datos donde `usuarioId == request.auth.uid`.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && request.auth.token.admin == true;
+    }
+
+    function isOwner(uid) {
+      return isAdmin() && request.auth.uid == uid;
+    }
+
+    function reqStr(data, key, minLen, maxLen) {
+      return key in data &&
+             data[key] is string &&
+             data[key].size() >= minLen &&
+             data[key].size() <= maxLen;
+    }
+
+    function optStr(data, key, maxLen) {
+      return !(key in data) ||
+             (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function optNumOrNull(data, key, maxVal) {
+      return !(key in data) ||
+             data[key] == null ||
+             (data[key] is number && data[key] >= 0 && data[key] <= maxVal);
+    }
+
+    function optIdOrNull(data, key) {
+      return !(key in data) ||
+             data[key] == null ||
+             (data[key] is string && data[key].size() >= 1 && data[key].size() <= 128);
+    }
+
+    function isDateStr(v) {
+      return v is string && v.size() == 10 &&
+             v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function optDate(data, key) {
+      return !(key in data) || data[key] == '' || isDateStr(data[key]);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // ===============================================================
+    // 1) Perfil del usuario / Rancho
+    // ===============================================================
+    match /usuarios/{userId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId) &&
+                               request.resource.data.nombreRancho is string &&
+                               request.resource.data.nombreRancho.size() >= 1 &&
+                               request.resource.data.nombreRancho.size() <= 100 &&
+                               optNumOrNull(request.resource.data, 'precioLechePorLitro', 100000);
+      allow delete: if false;
+    }
+
+    // ===============================================================
+    // 2) Animales e historial
+    // ===============================================================
+    match /animales/{animalId} {
+      allow read: if isAdmin() && resource.data.usuarioId == request.auth.uid;
+      allow create: if isAdmin() &&
+                       request.resource.data.usuarioId == request.auth.uid &&
+                       reqStr(request.resource.data, 'arete', 1, 50) &&
+                       request.resource.data.creadoEn == request.time &&
+                       request.resource.data.actualizadoEn == request.time;
+      allow update: if isAdmin() &&
+                       resource.data.usuarioId == request.auth.uid &&
+                       areImmutableFieldsUnchanged(['usuarioId', 'creadoEn']) &&
+                       request.resource.data.actualizadoEn == request.time;
+      allow delete: if isAdmin() && resource.data.usuarioId == request.auth.uid;
+
+      match /historial/{histId} {
+        allow read: if isAdmin() &&
+                       get(/databases/$(database)/documents/animales/$(animalId)).data.usuarioId == request.auth.uid;
+        allow create: if isAdmin() &&
+                         get(/databases/$(database)/documents/animales/$(animalId)).data.usuarioId == request.auth.uid &&
+                         request.resource.data.creadoEn == request.time;
+        allow update: if false;
+        allow delete: if isAdmin() &&
+                         get(/databases/$(database)/documents/animales/$(animalId)).data.usuarioId == request.auth.uid;
+      }
+    }
+
+    // ===============================================================
+    // 3) Pesajes
+    // ===============================================================
+    match /pesos/{pesoId} {
+      allow read: if isAdmin() && resource.data.usuarioId == request.auth.uid;
+      allow create: if isAdmin() &&
+                       request.resource.data.usuarioId == request.auth.uid &&
+                       request.resource.data.peso is number && request.resource.data.peso > 0 &&
+                       request.resource.data.creadoEn == request.time;
+      allow update: if isAdmin() &&
+                       resource.data.usuarioId == request.auth.uid &&
+                       areImmutableFieldsUnchanged(['usuarioId', 'creadoEn']);
+      allow delete: if isAdmin() && resource.data.usuarioId == request.auth.uid;
+    }
+
+    // ===============================================================
+    // 4) Ventas
+    // ===============================================================
+    match /ventas/{ventaId} {
+      allow read: if isAdmin() && resource.data.usuarioId == request.auth.uid;
+      allow create: if isAdmin() &&
+                       request.resource.data.usuarioId == request.auth.uid &&
+                       request.resource.data.precioVenta is number && request.resource.data.precioVenta >= 0 &&
+                       request.resource.data.creadoEn == request.time;
+      allow update: if isAdmin() &&
+                       resource.data.usuarioId == request.auth.uid &&
+                       areImmutableFieldsUnchanged(['usuarioId', 'creadoEn']);
+      allow delete: if isAdmin() && resource.data.usuarioId == request.auth.uid;
+    }
+
+    // ===============================================================
+    // 5) Tratamientos de Sanidad
+    // ===============================================================
+    match /tratamientos/{tratId} {
+      allow read: if isAdmin() && resource.data.usuarioId == request.auth.uid;
+      allow create: if isAdmin() &&
+                       request.resource.data.usuarioId == request.auth.uid &&
+                       reqStr(request.resource.data, 'producto', 1, 120) &&
+                       request.resource.data.creadoEn == request.time;
+      allow update: if isAdmin() &&
+                       resource.data.usuarioId == request.auth.uid &&
+                       areImmutableFieldsUnchanged(['usuarioId', 'creadoEn']);
+      allow delete: if isAdmin() && resource.data.usuarioId == request.auth.uid;
+    }
+
+    // ===============================================================
+    // 6) Entregas de Leche
+    // ===============================================================
+    match /entregasLeche/{entregaId} {
+      allow read: if isAdmin() && resource.data.usuarioId == request.auth.uid;
+      allow create: if isAdmin() &&
+                       request.resource.data.usuarioId == request.auth.uid &&
+                       request.resource.data.litros is number && request.resource.data.litros > 0 &&
+                       isDateStr(request.resource.data.fecha) &&
+                       request.resource.data.creadoEn == request.time;
+      allow update: if isAdmin() &&
+                       resource.data.usuarioId == request.auth.uid &&
+                       areImmutableFieldsUnchanged(['usuarioId', 'creadoEn']);
+      allow delete: if isAdmin() && resource.data.usuarioId == request.auth.uid;
+    }
+
+    // ===============================================================
+    // 7) Pagos de Quincena de Leche
+    // ===============================================================
+    match /pagosQuincenaLeche/{pagoId} {
+      allow read: if isAdmin() && resource.data.usuarioId == request.auth.uid;
+      allow create: if isAdmin() &&
+                       request.resource.data.usuarioId == request.auth.uid &&
+                       request.resource.data.montoPagado is number && request.resource.data.montoPagado >= 0 &&
+                       reqStr(request.resource.data, 'quincenaId', 6, 20) &&
+                       request.resource.data.creadoEn == request.time;
+      allow update: if isAdmin() &&
+                       resource.data.usuarioId == request.auth.uid &&
+                       areImmutableFieldsUnchanged(['usuarioId', 'creadoEn']);
+      allow delete: if isAdmin() && resource.data.usuarioId == request.auth.uid;
+    }
+
+    // Catch-all deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
